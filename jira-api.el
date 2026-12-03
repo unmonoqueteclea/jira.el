@@ -342,14 +342,25 @@ CALLBACK is the function to call after the request is done."
 
 (defun jira-api-get-transitions (issue-keys &optional callback)
   "Get transitions for ISSUE-KEYS, then call CALLBACK if provided."
-  ;; Jira API version 2 does not support bulk transitions
-  (let* ((bulk (if (= jira-api-version 3) t nil))
-	 (format-transition
-	  (if bulk
-              (lambda (tr) (cons (alist-get 'statusName (alist-get 'to tr))
-				 (alist-get 'transitionId tr)))
-	    (lambda (tr) (cons (alist-get 'name (alist-get 'to tr))
-                               (alist-get 'id tr)))))
+  ;; Jira API version 2 does not support bulk transitions. For v3, use the
+  ;; individual endpoint for one issue because the bulk endpoint can omit
+  ;; valid transitions for that issue.
+  (let* ((bulk (and (= jira-api-version 3)
+                    (< 1 (length issue-keys))))
+         (format-transition
+          (cond
+           (bulk
+            (lambda (tr)
+              (cons (alist-get 'statusName (alist-get 'to tr))
+                    (alist-get 'transitionId tr))))
+           ((= jira-api-version 3)
+            (lambda (tr)
+              (cons (alist-get 'name tr)
+                    (alist-get 'id tr))))
+           (t
+            (lambda (tr)
+              (cons (alist-get 'name (alist-get 'to tr))
+                    (alist-get 'id tr))))))
          (extract
 	  (if bulk
               (lambda (data _response)
