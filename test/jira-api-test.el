@@ -36,5 +36,48 @@
   (let ((jira-token "var-token"))
     (should (equal (jira-api--token) "var-token"))))
 
+(ert-deftest jira-api-test-transitions-callback-runs-after-update ()
+  (let ((jira-api-version 3)
+        (jira-active-issue-transitions nil)
+        callback-transitions
+        (transition-data
+         (list
+          (cons 'availableTransitions
+                (list
+                  (list
+                   (cons 'transitions
+                         (list
+                           (list
+                            (cons 'to
+                                  (list (cons 'statusName "Work in Progress")))
+                            (cons 'transitionId "31"))))))))))
+    (cl-letf (((symbol-function 'jira-api-call)
+               (lambda (_verb _endpoint &rest args)
+                 (funcall (plist-get args :callback)
+                          transition-data
+                          nil))))
+      (jira-api-get-transitions
+       '("TEST-1" "TEST-2")
+       (lambda () (setq callback-transitions jira-active-issue-transitions)))
+      (should (equal jira-active-issue-transitions
+                     '( ("Work in Progress" . "31"))))
+      (should (equal callback-transitions jira-active-issue-transitions)))))
+
+(ert-deftest jira-api-test-single-v3-transition-uses-issue-endpoint ()
+  (let ((jira-api-version 3)
+        (jira-active-issue-transitions nil)
+        requested-endpoint)
+    (cl-letf (((symbol-function 'jira-api-call)
+               (lambda (_verb endpoint &rest args)
+                 (setq requested-endpoint endpoint)
+                 (funcall (plist-get args :callback)
+                          '((transitions
+                             . (((name . "Pending") (id . "51")))))
+                          nil))))
+      (jira-api-get-transitions '("TEST-1"))
+      (should (equal requested-endpoint "issue/TEST-1/transitions"))
+      (should (equal jira-active-issue-transitions
+                     '(("Pending" . "51")))))))
+
 (provide 'jira-api-test)
 ;;; jira-api-test.el ends here

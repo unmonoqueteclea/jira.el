@@ -340,16 +340,27 @@ CALLBACK is the function to call after the request is done."
         (jira-api-call "GET" "field" :callback success :complete next))
     (when callback (funcall callback))))
 
-(defun jira-api-get-transitions (issue-keys)
-  "Get the transitions available for a list of ISSUE-KEYS."
-  ;; Jira API version 2 does not support bulk transitions
-  (let* ((bulk (if (= jira-api-version 3) t nil))
-	 (format-transition
-	  (if bulk
-              (lambda (tr) (cons (alist-get 'statusName (alist-get 'to tr))
-				 (alist-get 'transitionId tr)))
-	    (lambda (tr) (cons (alist-get 'name (alist-get 'to tr))
-                               (alist-get 'id tr)))))
+(defun jira-api-get-transitions (issue-keys &optional callback)
+  "Get transitions for ISSUE-KEYS, then call CALLBACK if provided."
+  ;; Jira API version 2 does not support bulk transitions. For v3, use the
+  ;; individual endpoint for one issue because the bulk endpoint can omit
+  ;; valid transitions for that issue.
+  (let* ((bulk (and (= jira-api-version 3)
+                    (< 1 (length issue-keys))))
+         (format-transition
+          (cond
+           (bulk
+            (lambda (tr)
+              (cons (alist-get 'statusName (alist-get 'to tr))
+                    (alist-get 'transitionId tr))))
+           ((= jira-api-version 3)
+            (lambda (tr)
+              (cons (alist-get 'name tr)
+                    (alist-get 'id tr))))
+           (t
+            (lambda (tr)
+              (cons (alist-get 'name (alist-get 'to tr))
+                    (alist-get 'id tr))))))
          (extract
 	  (if bulk
               (lambda (data _response)
@@ -364,12 +375,14 @@ CALLBACK is the function to call after the request is done."
 	 "GET" "bulk/issues/transition"
 	 :params `(("issueIdsOrKeys" . ,(mapconcat #'identity issue-keys ",")))
 	 :callback (lambda (data response)
-                     (setq jira-active-issue-transitions
-			   (funcall extract data response))))
+	                     (setq jira-active-issue-transitions
+			   (funcall extract data response))
+	                     (when callback (funcall callback))))
       (jira-api-call "GET" (format "issue/%s/transitions" (cl-first issue-keys))
                      :callback (lambda (data response)
 				 (setq jira-active-issue-transitions
-                                       (funcall extract data response)))))))
+                                       (funcall extract data response))
+                                 (when callback (funcall callback)))))))
 
 (cl-defun jira-api-get-statuses (&key force callback)
   "Get the list of allowed issues statuses.
