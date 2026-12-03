@@ -36,5 +36,32 @@
   (let ((jira-token "var-token"))
     (should (equal (jira-api--token) "var-token"))))
 
+(ert-deftest jira-api-test-transitions-callback-runs-after-update ()
+  (let ((jira-api-version 3)
+        (jira-active-issue-transitions nil)
+        callback-transitions
+        (transition-data
+         (list
+          (cons 'availableTransitions
+                (list
+                  (list
+                   (cons 'transitions
+                         (list
+                           (list
+                            (cons 'to
+                                  (list (cons 'statusName "Work in Progress")))
+                            (cons 'transitionId "31"))))))))))
+    (cl-letf (((symbol-function 'jira-api-call)
+               (lambda (_verb _endpoint &rest args)
+                 (funcall (plist-get args :callback)
+                          transition-data
+                          nil))))
+      (jira-api-get-transitions
+       '("LDS-19")
+       (lambda () (setq callback-transitions jira-active-issue-transitions)))
+      (should (equal jira-active-issue-transitions
+                     '( ("Work in Progress" . "31"))))
+      (should (equal callback-transitions jira-active-issue-transitions)))))
+
 (provide 'jira-api-test)
 ;;; jira-api-test.el ends here

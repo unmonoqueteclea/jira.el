@@ -166,9 +166,12 @@
   (interactive)
   (let* ((items (or (jira-utils-marked-items) (list (jira-utils-marked-item)))))
     (if (and items (seq-some #'identity items))
-	(progn  ;; retrieve possible statuses transtions
-          (jira-api-get-transitions items)
-          (transient-setup 'jira-actions-change-issue-menu))
+	  (progn  ;; retrieve possible status transitions
+          (message "Loading Jira transitions...")
+          (jira-api-get-transitions
+           items
+           (lambda ()
+             (transient-setup 'jira-actions-change-issue-menu))))
       (message "Run jira-issues first"))))
 
 (defun jira-actions-open-issue (issue-key)
