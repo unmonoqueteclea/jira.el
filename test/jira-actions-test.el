@@ -8,7 +8,7 @@
     (cl-letf (((symbol-function 'jira-utils-marked-items)
                (lambda () nil))
               ((symbol-function 'jira-utils-marked-item)
-               (lambda () "LDS-19"))
+               (lambda () "TEST-1"))
               ((symbol-function 'jira-api-get-transitions)
                (lambda (items &optional callback)
                  (setq requested-items items
@@ -17,7 +17,7 @@
                (lambda (&rest _args)
                  (setq setup-called t))))
       (jira-actions-change-issue-menu)
-      (should (equal requested-items '("LDS-19")))
+      (should (equal requested-items '("TEST-1")))
       (should (functionp requested-callback))
       (should-not setup-called)
       (funcall requested-callback)

@@ -57,7 +57,7 @@
                           transition-data
                           nil))))
       (jira-api-get-transitions
-       '("LDS-19")
+       '("TEST-1")
        (lambda () (setq callback-transitions jira-active-issue-transitions)))
       (should (equal jira-active-issue-transitions
                      '( ("Work in Progress" . "31"))))
