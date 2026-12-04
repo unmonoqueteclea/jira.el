@@ -340,10 +340,16 @@ CALLBACK is the function to call after the request is done."
         (jira-api-call "GET" "field" :callback success :complete next))
     (when callback (funcall callback))))
 
+(defun jira-api-bulk-transitions-p (issue-keys)
+  "Return t if ISSUE-KEYS should be transitioned with the bulk API.
+Jira API version 2 does not support bulk transitions, and the bulk API
+leaves out transitions that have a screen, so a single issue does not
+use it."
+  (and (= jira-api-version 3) (> (length issue-keys) 1)))
+
 (defun jira-api-get-transitions (issue-keys)
   "Get the transitions available for a list of ISSUE-KEYS."
-  ;; Jira API version 2 does not support bulk transitions
-  (let* ((bulk (if (= jira-api-version 3) t nil))
+  (let* ((bulk (jira-api-bulk-transitions-p issue-keys))
 	 (format-transition
 	  (if bulk
               (lambda (tr) (cons (alist-get 'statusName (alist-get 'to tr))
