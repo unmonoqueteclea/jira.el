@@ -68,5 +68,30 @@
        (lambda () (setq callback-transitions jira-active-issue-transitions)))
       (should (equal callback-transitions '(("Pending" . "51")))))))
 
+(defun jira-api-test--bulk-transitions (groups)
+  "Return the transitions and whether the callback ran for bulk GROUPS."
+  (let ((jira-api-version 3)
+        (jira-active-issue-transitions nil)
+        called)
+    (cl-letf (((symbol-function 'jira-api-call)
+               (lambda (_verb _endpoint &rest args)
+                 (funcall (plist-get args :callback)
+                          `((availableTransitions . ,(vconcat groups)))
+                          nil))))
+      (jira-api-get-transitions '("EX-1" "EX-2") (lambda () (setq called t))))
+    (list jira-active-issue-transitions called)))
+
+(ert-deftest jira-api-test-bulk-transitions-of-one-workflow ()
+  (should (equal (jira-api-test--bulk-transitions
+                  '(((transitions . [((transitionId . "41") (to (statusName . "Done")))]))))
+                 '((("Done" . "41")) t))))
+
+(ert-deftest jira-api-test-bulk-transitions-of-several-workflows ()
+  ;; one group per workflow: a single transition id can't serve both
+  (should (equal (jira-api-test--bulk-transitions
+                  '(((transitions . [((transitionId . "21") (to (statusName . "Done")))]))
+                    ((transitions . [((transitionId . "41") (to (statusName . "Done")))]))))
+                 '(nil nil))))
+
 (provide 'jira-api-test)
 ;;; jira-api-test.el ends here

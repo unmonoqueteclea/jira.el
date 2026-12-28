@@ -350,22 +350,28 @@ use it."
 (defun jira-api-get-transitions (issue-keys &optional callback)
   "Get the transitions available for a list of ISSUE-KEYS.
 Store them in `jira-active-issue-transitions', then call CALLBACK if
-provided."
+provided.  Issues with different workflows can't be changed together, so
+in that case only report it."
   (let* ((bulk (jira-api-bulk-transitions-p issue-keys))
          (store
           (lambda (data _response)
-            (setq jira-active-issue-transitions
-                  (if bulk
-                      (mapcar (lambda (tr)
-                                (cons (alist-get 'statusName (alist-get 'to tr))
-                                      (alist-get 'transitionId tr)))
-                              (alist-get 'transitions
-                                         (seq-first (alist-get 'availableTransitions data))))
-                    (mapcar (lambda (tr)
-                              (cons (alist-get 'name (alist-get 'to tr))
-                                    (alist-get 'id tr)))
-                            (alist-get 'transitions data))))
-            (when callback (funcall callback))))
+            ;; the bulk API returns one group of transitions per workflow
+            (let ((groups (alist-get 'availableTransitions data)))
+              (if (and bulk (> (length groups) 1))
+                  (progn
+                    (setq jira-active-issue-transitions nil)
+                    (message "The marked issues use different workflows; change them separately"))
+                (setq jira-active-issue-transitions
+                      (if bulk
+                          (mapcar (lambda (tr)
+                                    (cons (alist-get 'statusName (alist-get 'to tr))
+                                          (alist-get 'transitionId tr)))
+                                  (alist-get 'transitions (seq-first groups)))
+                        (mapcar (lambda (tr)
+                                  (cons (alist-get 'name (alist-get 'to tr))
+                                        (alist-get 'id tr)))
+                                (alist-get 'transitions data))))
+                (when callback (funcall callback))))))
          (fail (cl-function
                 (lambda (&key response error-thrown &allow-other-keys)
                   (jira-api--callback-error-log response error-thrown)
