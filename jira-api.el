@@ -347,8 +347,10 @@ leaves out transitions that have a screen, so a single issue does not
 use it."
   (and (= jira-api-version 3) (> (length issue-keys) 1)))
 
-(defun jira-api-get-transitions (issue-keys)
-  "Get the transitions available for a list of ISSUE-KEYS."
+(defun jira-api-get-transitions (issue-keys &optional callback)
+  "Get the transitions available for a list of ISSUE-KEYS.
+Store them in `jira-active-issue-transitions', then call CALLBACK if
+provided."
   (let* ((bulk (jira-api-bulk-transitions-p issue-keys))
 	 (format-transition
 	  (if bulk
@@ -364,18 +366,18 @@ use it."
 		  (mapcar format-transition transitions)))
 	    (lambda (data _response)
               (let* ((transitions (alist-get 'transitions data)))
-		(mapcar format-transition transitions))))))
+		(mapcar format-transition transitions)))))
+         (store (lambda (data response)
+                  (setq jira-active-issue-transitions
+                        (funcall extract data response))
+                  (when callback (funcall callback)))))
     (if bulk
 	(jira-api-call
 	 "GET" "bulk/issues/transition"
 	 :params `(("issueIdsOrKeys" . ,(mapconcat #'identity issue-keys ",")))
-	 :callback (lambda (data response)
-                     (setq jira-active-issue-transitions
-			   (funcall extract data response))))
+	 :callback store)
       (jira-api-call "GET" (format "issue/%s/transitions" (cl-first issue-keys))
-                     :callback (lambda (data response)
-				 (setq jira-active-issue-transitions
-                                       (funcall extract data response)))))))
+                     :callback store))))
 
 (cl-defun jira-api-get-statuses (&key force callback)
   "Get the list of allowed issues statuses.

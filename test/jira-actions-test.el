@@ -27,4 +27,24 @@
                    '(("POST" "issue/EX-1/transitions"
                       (("transition" ("id" . "131")))))))))
 
+
+(ert-deftest jira-actions-test-change-menu-waits-for-transitions ()
+  (let (requested-items requested-callback setup-buffer)
+    (cl-letf (((symbol-function 'jira-utils-marked-items) (lambda () nil))
+              ((symbol-function 'jira-utils-marked-item) (lambda () "TEST-1"))
+              ((symbol-function 'jira-api-get-transitions)
+               (lambda (items &optional callback)
+                 (setq requested-items items
+                       requested-callback callback)))
+              ((symbol-function 'transient-setup)
+               (lambda (&rest _) (setq setup-buffer (current-buffer)))))
+      (with-temp-buffer
+        (let ((menu-buffer (current-buffer)))
+          (jira-actions-change-issue-menu)
+          (should (equal requested-items '("TEST-1")))
+          (should-not setup-buffer)
+          ;; the response arrives while another buffer is current
+          (with-temp-buffer (funcall requested-callback))
+          (should (eq setup-buffer menu-buffer)))))))
+
 ;;; jira-actions-test.el ends here

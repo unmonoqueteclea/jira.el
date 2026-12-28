@@ -165,9 +165,16 @@
   (interactive)
   (let* ((items (or (jira-utils-marked-items) (list (jira-utils-marked-item)))))
     (if (and items (seq-some #'identity items))
-	(progn  ;; retrieve possible statuses transtions
-          (jira-api-get-transitions items)
-          (transient-setup 'jira-actions-change-issue-menu))
+	(progn
+          (message "Loading Jira transitions...")
+          ;; open the menu once the transitions are known, so that the
+          ;; status choices are never empty or from the previous issue
+          (let ((buffer (current-buffer)))
+            (jira-api-get-transitions
+             items (lambda ()
+                     (when (buffer-live-p buffer)
+                       (with-current-buffer buffer
+                         (transient-setup 'jira-actions-change-issue-menu)))))))
       (message "Run jira-issues first"))))
 
 (defun jira-actions-open-issue (issue-key)
