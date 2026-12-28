@@ -32,6 +32,7 @@
 (require 'tablist)
 
 (require 'jira-api)
+(require 'jira-complete)
 (require 'jira-doc)
 (require 'jira-tempo)
 (require 'jira-utils)
@@ -103,6 +104,54 @@
       (transient-setup 'jira-actions-add-worklog-menu)
     (message "Run jira-issues first")))
 
+(defun jira-actions--screen-fields (transition-id)
+  "Return the fields that can be filled in on TRANSITION-ID's screen."
+  (seq-filter (lambda (f)
+                (and (jira-complete--is-allowed f)
+                     (not (equal (alist-get 'fieldId f) "comment"))))
+              (cdr (assoc transition-id jira-active-issue-transition-fields))))
+
+(defun jira-actions--ask-fields (fields)
+  "Ask a value for each of FIELDS and return an alist of field id to value.
+Empty answers are left out."
+  (delq nil (mapcar (lambda (f)
+                      (let ((value (jira-complete-ask-field f)))
+                        (unless (member value '(nil ""))
+                          (cons (alist-get 'fieldId f) value))))
+                    fields)))
+
+(defun jira-actions--transition-issue (key transition-id values done)
+  "Change issue KEY with TRANSITION-ID, sending the field VALUES.
+Call DONE afterwards.  When Jira rejects the change, for example because
+a workflow validator needs a field, show why and offer to fill in fields
+of the transition's screen and try again."
+  (jira-api-call
+   "POST" (concat "issue/" key "/transitions")
+   :data `(("transition" . (("id" . ,transition-id)))
+           ,@(when values `(("fields" . ,values))))
+   :callback (lambda (_data _response) (funcall done))
+   :error
+   (cl-function
+    (lambda (&key response &allow-other-keys)
+      (let* ((reason (jira-api-error-summary (request-response-data response)))
+             (screen (jira-actions--screen-fields transition-id))
+             (chosen
+              (when (and screen
+                         (y-or-n-p (format "Could not change %s: %s.  Fill in fields and retry? "
+                                           key reason)))
+                (completing-read-multiple
+                 "Fields to fill in: "
+                 (mapcar (lambda (f) (alist-get 'name f)) screen) nil t)))
+             (new (jira-actions--ask-fields
+                   (seq-filter (lambda (f) (member (alist-get 'name f) chosen)) screen))))
+        (if new
+            (jira-actions--transition-issue
+             key transition-id
+             (append new (seq-remove (lambda (v) (assoc (car v) new)) values))
+             done)
+          (message "Could not change %s: %s" key reason)
+          (funcall done)))))))
+
 (defun jira-actions--change-issue ()
   "Apply user-selected options to marked issue."
   (let* ((args (transient-args 'jira-actions-change-issue-menu))
@@ -134,16 +183,22 @@
 	   :data `(("bulkTransitionInputs" . ((("selectedIssueIdsOrKeys" . ,items)
 					       ("transitionId" . ,status-id)))))
 	   :callback hook)
-	;; API v2 has no bulk endpoint: change each issue, and reload
-	;; once the last one is done
-	(let ((pending (length items)))
-	  (dolist (key items)
-	    (jira-api-call
-	     "POST" (concat "issue/" key "/transitions")
-	     :data `(("transition" . (("id" . ,status-id))))
-	     :callback (lambda (data response)
-	                 (when (zerop (cl-decf pending))
-	                   (funcall hook data response))))))))
+	;; one issue, or several with API v2, which has no bulk endpoint:
+	;; change each issue, and reload once the last one is done
+	(let ((required (seq-filter
+	                 (lambda (f) (and (eq (alist-get 'required f) t)
+	                                  (not (eq (alist-get 'hasDefaultValue f) t))))
+	                 (jira-actions--screen-fields status-id)))
+	      (pending (length items)))
+	  (if (and required (cdr items))
+	      (message "%s needs some fields filled in; change the issues one at a time"
+	               status)
+	    (let ((values (jira-actions--ask-fields required)))
+	      (dolist (key items)
+	        (jira-actions--transition-issue
+	         key status-id values
+	         (lambda () (when (zerop (cl-decf pending))
+	                      (funcall hook nil nil))))))))))
     (when (or resolution time-estimate)
       (jira-api-call
        "PUT" (concat "issue/" (car items))

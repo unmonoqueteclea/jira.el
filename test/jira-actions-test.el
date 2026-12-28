@@ -113,5 +113,79 @@
               (should (equal shown "EX-1")))
           (kill-buffer detail))))))
 
+(defmacro jira-actions-test--with-transition (fields responses &rest body)
+  "Run BODY changing EX-1 to Done, a transition whose screen has FIELDS.
+RESPONSES is a list of error bodies (nil for success) for each POST in
+turn.  Bind `requests' to the POSTed data, most recent first."
+  (declare (indent 2))
+  `(let ((jira-api-version 3)
+         (jira-active-issue-transitions '(("Done" . "41")))
+         (jira-active-issue-transition-fields (list (cons "41" ,fields)))
+         (responses ,responses)
+         requests)
+     (cl-letf (((symbol-function 'transient-args) (lambda (_) '("--status=Done")))
+               ((symbol-function 'transient-scope) (lambda (&rest _) '("EX-1")))
+               ((symbol-function 'jira-api-call)
+                (lambda (_method _endpoint &rest args)
+                  (push (plist-get args :data) requests)
+                  (let ((err (pop responses)))
+                    (if err
+                        (funcall (plist-get args :error)
+                                 :response (make-request-response :data err))
+                      (funcall (plist-get args :callback) nil nil))))))
+       ,@body)))
+
+(defconst jira-actions-test--due-date
+  '((fieldId . "duedate") (name . "Due date") (required . :json-false)
+    (schema (type . "date") (system . "duedate"))))
+
+(ert-deftest jira-actions-test-asks-required-transition-fields ()
+  (jira-actions-test--with-transition
+      `(((fieldId . "customfield_1") (name . "Reason") (required . t)
+         (schema (type . "string")))
+        ,jira-actions-test--due-date)
+      nil
+    (cl-letf (((symbol-function 'jira-complete-ask-field)
+               (lambda (f) (should (equal (alist-get 'name f) "Reason")) "late")))
+      (jira-actions--change-issue))
+    (should (equal requests '((("transition" ("id" . "41"))
+                               ("fields" ("customfield_1" . "late"))))))))
+
+(ert-deftest jira-actions-test-retries-with-screen-fields ()
+  ;; a validator needs a field that the API does not flag as required
+  (jira-actions-test--with-transition (list jira-actions-test--due-date)
+      '(((errorMessages . ["Due date required to start"])))
+    (cl-letf (((symbol-function 'y-or-n-p) (lambda (prompt)
+                                             (should (string-match-p "Due date required" prompt))
+                                             t))
+              ((symbol-function 'completing-read-multiple) (lambda (&rest _) '("Due date")))
+              ((symbol-function 'jira-complete-ask-field) (lambda (_) "2026-12-31")))
+      (jira-actions--change-issue))
+    (should (equal (car requests) '(("transition" ("id" . "41"))
+                                    ("fields" ("duedate" . "2026-12-31")))))
+    (should (= (length requests) 2))))
+
+(ert-deftest jira-actions-test-reports-rejected-change ()
+  (jira-actions-test--with-transition (list jira-actions-test--due-date)
+      '(((errorMessages . ["Due date required to start"])))
+    (let (shown)
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) nil))
+                ((symbol-function 'message)
+                 (lambda (fmt &rest args) (setq shown (apply #'format fmt args)))))
+        (jira-actions--change-issue))
+      (should (equal shown "Could not change EX-1: Due date required to start"))
+      (should (= (length requests) 1)))))
+
+(ert-deftest jira-actions-test-refuses-several-issues-with-required-fields ()
+  (jira-actions-test--with-transition
+      '(((fieldId . "customfield_1") (name . "Reason") (required . t)
+         (schema (type . "string"))))
+      nil
+    (let ((jira-api-version 2))
+      (cl-letf (((symbol-function 'transient-scope) (lambda (&rest _) '("EX-1" "EX-2")))
+                ((symbol-function 'message) #'ignore))
+        (jira-actions--change-issue)))
+    (should-not requests)))
+
 (provide 'jira-actions-test)
 ;;; jira-actions-test.el ends here

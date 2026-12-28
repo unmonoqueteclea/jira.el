@@ -36,7 +36,7 @@
 (require 'jira-doc)
 
 (defconst jira-complete--not-allowed-schemas
-  '("attachment", "timetracking")
+  '("attachment" "timetracking")
   "Schemas that are not allowed in the fields metadata.")
 
 (defun jira-complete--validate-key (key)

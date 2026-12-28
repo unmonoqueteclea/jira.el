@@ -81,6 +81,9 @@ Each URL should be a complete Jira URL like: https://acme.atlassian.net"
 (defvar jira-account-id nil "Jira account ID of the current user.")
 (defvar jira-fields nil "Jira custom fields available for the current user.")
 (defvar jira-active-issue-transitions nil "Allowed transitions for active issue.")
+(defvar jira-active-issue-transition-fields nil
+  "Alist of transition id to the fields on that transition's screen.
+Each field is its metadata from the API, with its id under `fieldId'.")
 (defvar jira-statuses nil "Jira allowed statuses.")
 (defvar jira-resolutions nil "Jira allowed resolutions.")
 (defvar jira-filters nil "Jira user filters.")
@@ -371,6 +374,16 @@ in that case only report it."
                                   (cons (alist-get 'name (alist-get 'to tr))
                                         (alist-get 'id tr)))
                                 (alist-get 'transitions data))))
+                ;; the bulk API only offers transitions without a screen
+                (setq jira-active-issue-transition-fields
+                      (unless bulk
+                        (mapcar (lambda (tr)
+                                  (cons (alist-get 'id tr)
+                                        (mapcar (lambda (f)
+                                                  (cons (cons 'fieldId (symbol-name (car f)))
+                                                        (cdr f)))
+                                                (alist-get 'fields tr))))
+                                (alist-get 'transitions data))))
                 (when callback (funcall callback))))))
          (fail (cl-function
                 (lambda (&key response error-thrown &allow-other-keys)
@@ -382,7 +395,16 @@ in that case only report it."
                        :params `(("issueIdsOrKeys" . ,(string-join issue-keys ",")))
                        :callback store :error fail)
       (jira-api-call "GET" (format "issue/%s/transitions" (car issue-keys))
+                     :params '(("expand" . "transitions.fields"))
                      :callback store :error fail))))
+
+(defun jira-api-error-summary (data)
+  "Return the error messages in DATA, the body of a failed request."
+  (let ((messages (when (consp data)
+                    (append (alist-get 'errorMessages data)
+                            (mapcar #'cdr (alist-get 'errors data))
+                            nil))))
+    (if messages (string-join messages "; ") "unknown error")))
 
 (cl-defun jira-api-get-statuses (&key force callback)
   "Get the list of allowed issues statuses.

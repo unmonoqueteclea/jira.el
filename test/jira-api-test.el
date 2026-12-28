@@ -140,5 +140,26 @@ anything else runs :error, and :complete always runs afterwards."
       (jira-api-get-projects :force t :callback (lambda () (cl-incf calls))))
     (should (= calls 1))))
 
+(ert-deftest jira-api-test-transition-fields-stored ()
+  (let ((jira-api-version 3) jira-active-issue-transition-fields params)
+    (cl-letf (((symbol-function 'jira-api-call)
+               (lambda (_verb _endpoint &rest args)
+                 (setq params (plist-get args :params))
+                 (funcall (plist-get args :callback)
+                          '((transitions ((id . "11") (to (name . "In Progress"))
+                                          (fields (duedate (name . "Due date") (required . :json-false))))))
+                          nil))))
+      (jira-api-get-transitions '("EX-1")))
+    (should (equal params '(("expand" . "transitions.fields"))))
+    (should (equal jira-active-issue-transition-fields
+                   '(("11" ((fieldId . "duedate") (name . "Due date") (required . :json-false))))))))
+
+(ert-deftest jira-api-test-error-summary ()
+  (should (equal (jira-api-error-summary
+                  '((errorMessages . ["Needs a reason"]) (errors (duedate . "Due date is required"))))
+                 "Needs a reason; Due date is required"))
+  (should (equal (jira-api-error-summary nil) "unknown error"))
+  (should (equal (jira-api-error-summary "<html>") "unknown error")))
+
 (provide 'jira-api-test)
 ;;; jira-api-test.el ends here
