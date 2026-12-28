@@ -93,5 +93,52 @@
                     ((transitions . [((transitionId . "41") (to (statusName . "Done")))]))))
                  '(nil nil))))
 
+(defun jira-api-test--fake-call (responses)
+  "Return a `jira-api-call' stub answering from RESPONSES.
+RESPONSES maps an endpoint prefix to a status code; 200 runs :callback,
+anything else runs :error, and :complete always runs afterwards."
+  (lambda (_verb endpoint &rest args)
+    (let* ((status (or (cdr (seq-find (lambda (r) (string-prefix-p (car r) endpoint))
+                                      responses))
+                       200))
+           (response (make-request-response :status-code status)))
+      (if (= status 200)
+          (when-let* ((cb (plist-get args :callback))) (funcall cb nil response))
+        (when-let* ((err (plist-get args :error)))
+          (funcall err :response response :error-thrown '(error http))))
+      (when-let* ((complete (plist-get args :complete)))
+        (funcall complete :response response)))))
+
+(ert-deftest jira-api-test-filters-callback-once-with-fallback ()
+  (let ((calls 0) (jira-filters nil))
+    (cl-letf (((symbol-function 'jira-api-call)
+               (jira-api-test--fake-call '(("filter/my" . 404)))))
+      (jira-api-get-filters :force t :callback (lambda () (cl-incf calls))))
+    (should (= calls 1))))
+
+(ert-deftest jira-api-test-filters-callback-once-on-error ()
+  (let ((calls 0) (jira-filters nil))
+    (cl-letf (((symbol-function 'jira-api-call)
+               (jira-api-test--fake-call '(("filter/my" . 500))))
+              ((symbol-function 'jira-api--callback-error-log) #'ignore))
+      (jira-api-get-filters :force t :callback (lambda () (cl-incf calls))))
+    (should (= calls 1))))
+
+(ert-deftest jira-api-test-versions-callback-once ()
+  (dolist (projects '(nil (("A" . "a")) (("A" . "a") ("B" . "b") ("C" . "c"))))
+    (let ((calls 0) (jira-projects projects) (jira-projects-versions nil))
+      (cl-letf (((symbol-function 'jira-api-call)
+                 (jira-api-test--fake-call '(("project/B" . 404)))))
+        (jira-api-get-versions :force t :callback (lambda () (cl-incf calls))))
+      (should (= calls 1)))))
+
+(ert-deftest jira-api-test-projects-callback-once-on-error ()
+  (let ((calls 0) (jira-projects nil))
+    (cl-letf (((symbol-function 'jira-api-call)
+               (jira-api-test--fake-call '(("project" . 500))))
+              ((symbol-function 'jira-api--callback-error-log) #'ignore))
+      (jira-api-get-projects :force t :callback (lambda () (cl-incf calls))))
+    (should (= calls 1))))
+
 (provide 'jira-api-test)
 ;;; jira-api-test.el ends here

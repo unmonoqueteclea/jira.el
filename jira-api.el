@@ -427,21 +427,26 @@ CALLBACK is the function to call after the request is done."
   (if (or force (not jira-filters))
       (let* ((fmt (lambda (s) (cons (alist-get 'name s) (alist-get 'jql s))))
              (success-cb (lambda (data _response) (setq jira-filters (mapcar fmt data))))
+             (done (lambda (&rest _args) (when callback (funcall callback))))
+             (fallback nil)
              ;; Some Jira instances (especially older Server versions) don't support
              ;; the `filter/my` endpoint, so we try `filter/favourite` as fallback
              (error-cb
               (cl-function
                (lambda (&key response error-thrown &allow-other-keys)
                  (if (and response (= (request-response-status-code response) 404))
-                     (jira-api-call "GET" "filter/favourite"
-                                    :callback success-cb
-                                    :complete (lambda (&rest _args) (when callback (funcall callback))))
+                     (progn
+                       (setq fallback t)
+                       (jira-api-call "GET" "filter/favourite"
+                                      :callback success-cb :complete done))
                    (jira-api--callback-error-log response error-thrown))))))
         (jira-api-call
          "GET" "filter/my?includeFavourites=true"
          :callback success-cb
          :error error-cb
-         :complete (lambda (&rest _args) (when callback (funcall callback)))))
+         ;; `:complete' also runs after `:error': when falling back, the
+         ;; fallback request calls CALLBACK instead
+         :complete (lambda (&rest _args) (unless fallback (funcall done)))))
     (when callback (funcall callback))))
 
 (cl-defun jira-api-get-issue-types (&key force callback)
@@ -476,8 +481,12 @@ CALLBACK is the function to call after the request is done."
          (lambda (data _)
            (setq jira-projects (mapcar fmt data))
            (jira-api-get-versions :force t :callback callback))
-         :complete
-         (lambda (&rest _args) (when callback (funcall callback)))))
+         ;; on success, `jira-api-get-versions' calls CALLBACK
+         :error
+         (cl-function
+          (lambda (&key response error-thrown &allow-other-keys)
+            (jira-api--callback-error-log response error-thrown)
+            (when callback (funcall callback))))))
     (when callback (funcall callback))))
 
 (cl-defun jira-api-get-versions (&key force callback)
@@ -485,8 +494,10 @@ CALLBACK is the function to call after the request is done."
 
 FORCE will force the request even if the versions are already stored.
 CALLBACK is the function to call after the request is done."
-  (if (or force (not jira-projects-versions))
-      (let* ((fmt (lambda (s) (cons (alist-get 'name s) (alist-get 'id s)))))
+  (if (and (or force (not jira-projects-versions)) jira-projects)
+      (let* ((fmt (lambda (s) (cons (alist-get 'name s) (alist-get 'id s))))
+             ;; call CALLBACK once, when the last project's request is done
+             (pending (length jira-projects)))
         (setq jira-projects-versions nil)
         (dolist (project jira-projects)
           (jira-api-call
@@ -497,8 +508,11 @@ CALLBACK is the function to call after the request is done."
            (lambda (data _)
              (let* ((versions (mapcar fmt (alist-get  'values data))))
                (setq jira-projects-versions
-                     (cons (cons (car project) versions) jira-projects-versions)))
-             (when callback (funcall callback))))))
+                     (cons (cons (car project) versions) jira-projects-versions))))
+           :complete
+           (lambda (&rest _args)
+             (when (and (zerop (cl-decf pending)) callback)
+               (funcall callback))))))
     (when callback (funcall callback))))
 
 (cl-defun jira-api-get-users (&key force)
