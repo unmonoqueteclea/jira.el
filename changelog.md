@@ -1,4 +1,17 @@
 # Changelog
+## 2.24.0 (2026-12-28)
+- `C` in the detail view changes the issue being shown instead of saying "Run jira-issues
+  first" (#96)
+- Changing a single issue offers every transition, including those with a screen that the
+  bulk API leaves out (#97)
+- The change menu opens once the transitions are loaded, and keeps acting on the issues it
+  was opened for even if point moves (#95)
+- With Jira API v2, changing several marked issues changes all of them, not only the first
+- Marked issues with different workflows are no longer changed together with a transition
+  that only fits one of them
+- After a change, the list or detail buffer it was made from is refreshed even if another
+  buffer is current
+
 ## 2.23.0 (2026-10-04)
 - In the detail view, `U` offers the field under the cursor as the default (#90, fixes #52)
 - `C-c C-k` cancels the comment and description editor without prompting (#91)
