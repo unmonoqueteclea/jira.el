@@ -1,4 +1,8 @@
 # Changelog
+## 2.24.1 (2026-12-28)
+- Load the projects, filters and other startup data once instead of several times, which
+  cut the requests sent when opening the issues list (#94)
+
 ## 2.24.0 (2026-12-28)
 - `C` in the detail view changes the issue being shown instead of saying "Run jira-issues
   first" (#96)
