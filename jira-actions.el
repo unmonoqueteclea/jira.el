@@ -114,11 +114,16 @@
          (resolution (transient-arg-value "--resolution=" args))
          (status-id (cdr (assoc status jira-active-issue-transitions)))
          (time-estimate (transient-arg-value "--remaining-time-estimate=" args))
+	 (buffer (current-buffer))
+	 ;; refresh the buffer the change was made from, even if another
+	 ;; one is current when the response arrives
 	 (hook-fn (lambda ()
-		    (cond ((derived-mode-p 'jira-issues-mode)
-			   (run-hooks 'jira-issues-changed-hook))
-			  ((derived-mode-p 'jira-detail-mode)
-			   (run-hooks 'jira-detail-changed-hook)))))
+		    (when (buffer-live-p buffer)
+		      (with-current-buffer buffer
+			(cond ((derived-mode-p 'jira-issues-mode)
+			       (run-hooks 'jira-issues-changed-hook))
+			      ((derived-mode-p 'jira-detail-mode)
+			       (run-hooks 'jira-detail-changed-hook)))))))
          (hook (lambda (_data _response)
                  ;; the bulk API is asynchronous: give it time before reloading
                  (if bulk (run-at-time "1.5 sec" nil hook-fn) (funcall hook-fn)))))

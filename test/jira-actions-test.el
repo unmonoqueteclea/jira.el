@@ -79,5 +79,39 @@
                                         ("POST" "issue/EX-2/transitions"))))
     (should refreshed)))
 
+(ert-deftest jira-actions-test-change-refreshes-its-buffer ()
+  ;; the response may arrive while another buffer is current
+  (let ((jira-api-version 3)
+        (jira-active-issue-transitions '(("Done" . "41")))
+        callback shown)
+    (cl-letf (((symbol-function 'transient-args) (lambda (_) '("--status=Done")))
+              ((symbol-function 'transient-scope) (lambda (&rest _) '("EX-1")))
+              ((symbol-function 'jira-detail-show-issue) (lambda (key) (setq shown key)))
+              ((symbol-function 'jira-api-call)
+               (lambda (_method _endpoint &rest args)
+                 (setq callback (plist-get args :callback)))))
+      (with-temp-buffer
+        (jira-detail-mode)
+        (setq jira-detail--current-key "EX-1")
+        (jira-actions--change-issue))
+      (with-temp-buffer (funcall callback nil nil)))
+    (should-not shown)                  ; that buffer is gone
+    (cl-letf (((symbol-function 'transient-args) (lambda (_) '("--status=Done")))
+              ((symbol-function 'transient-scope) (lambda (&rest _) '("EX-1")))
+              ((symbol-function 'jira-detail-show-issue) (lambda (key) (setq shown key)))
+              ((symbol-function 'jira-api-call)
+               (lambda (_method _endpoint &rest args)
+                 (setq callback (plist-get args :callback)))))
+      (let ((detail (generate-new-buffer "detail")))
+        (unwind-protect
+            (progn
+              (with-current-buffer detail
+                (jira-detail-mode)
+                (setq jira-detail--current-key "EX-1")
+                (jira-actions--change-issue))
+              (with-temp-buffer (funcall callback nil nil))
+              (should (equal shown "EX-1")))
+          (kill-buffer detail))))))
+
 (provide 'jira-actions-test)
 ;;; jira-actions-test.el ends here
