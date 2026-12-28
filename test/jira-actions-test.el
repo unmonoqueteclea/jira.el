@@ -1,0 +1,30 @@
+;;; jira-actions-test.el --- Tests for jira-actions  -*- lexical-binding: t -*-
+
+;;; Commentary:
+;; Run with:
+;;   emacs -Q --batch -f package-initialize -L . -l test/jira-actions-test.el \
+;;         -f ert-run-tests-batch-and-exit
+
+;;; Code:
+
+(require 'ert)
+(require 'jira-actions)
+
+(ert-deftest jira-actions-test-change-status-of-one-issue ()
+  ;; The bulk endpoint can't run transitions that have a screen
+  (let ((jira-api-version 3)
+        (jira-active-issue-transitions '(("In Progress" . "131")))
+        requests)
+    (cl-letf (((symbol-function 'transient-args)
+               (lambda (_) '("--status=In Progress")))
+              ((symbol-function 'jira-utils-marked-items) (lambda () nil))
+              ((symbol-function 'jira-utils-marked-item) (lambda () "EX-1"))
+              ((symbol-function 'jira-api-call)
+               (lambda (method endpoint &rest args)
+                 (push (list method endpoint (plist-get args :data)) requests))))
+      (jira-actions--change-issue))
+    (should (equal requests
+                   '(("POST" "issue/EX-1/transitions"
+                      (("transition" ("id" . "131")))))))))
+
+;;; jira-actions-test.el ends here

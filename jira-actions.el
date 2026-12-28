@@ -106,8 +106,8 @@
 (defun jira-actions--change-issue ()
   "Apply user-selected options to marked issue."
   (let* ((args (transient-args 'jira-actions-change-issue-menu))
-	 ;; Jira API version 2 does not support bulk transitions
-	 (bulk (if (= jira-api-version 3) t nil))
+	 (items (or (jira-utils-marked-items) (list (jira-utils-marked-item))))
+	 (bulk (jira-api-bulk-transitions-p items))
          (status (transient-arg-value "--status=" args))
          (resolution (transient-arg-value "--resolution=" args))
          (status-id (cdr (assoc status jira-active-issue-transitions)))
@@ -121,8 +121,7 @@
 		   ;; bulk status change API is asynchronous, so we
 		   ;; wait same time before reloading the list
 		   (lambda (_data _response) (run-at-time "1.5 sec" nil hook-fn))
-		 (lambda (_data _response) (funcall hook-fn))))
-	 (items (or (jira-utils-marked-items) (list (jira-utils-marked-item)))))
+		 (lambda (_data _response) (funcall hook-fn)))))
     (when status-id
       (if bulk
 	  (jira-api-call

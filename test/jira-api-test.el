@@ -37,4 +37,22 @@
     (should (equal (jira-api--token) "var-token"))))
 
 (provide 'jira-api-test)
+(defun jira-api-test--transition-requests (issue-keys)
+  "Return the (METHOD ENDPOINT) requests that list ISSUE-KEYS' transitions."
+  (let ((jira-api-version 3) requests)
+    (cl-letf (((symbol-function 'jira-api-call)
+               (lambda (method endpoint &rest _)
+                 (push (list method endpoint) requests))))
+      (jira-api-get-transitions issue-keys))
+    requests))
+
+(ert-deftest jira-api-test-transitions-of-one-issue ()
+  ;; The bulk endpoint leaves out transitions that have a screen
+  (should (equal (jira-api-test--transition-requests '("EX-1"))
+                 '(("GET" "issue/EX-1/transitions")))))
+
+(ert-deftest jira-api-test-transitions-of-several-issues ()
+  (should (equal (jira-api-test--transition-requests '("EX-1" "EX-2"))
+                 '(("GET" "bulk/issues/transition")))))
+
 ;;; jira-api-test.el ends here
