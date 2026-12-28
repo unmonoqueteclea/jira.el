@@ -352,32 +352,31 @@ use it."
 Store them in `jira-active-issue-transitions', then call CALLBACK if
 provided."
   (let* ((bulk (jira-api-bulk-transitions-p issue-keys))
-	 (format-transition
-	  (if bulk
-              (lambda (tr) (cons (alist-get 'statusName (alist-get 'to tr))
-				 (alist-get 'transitionId tr)))
-	    (lambda (tr) (cons (alist-get 'name (alist-get 'to tr))
-                               (alist-get 'id tr)))))
-         (extract
-	  (if bulk
-              (lambda (data _response)
-		(let* ((trdata (car (append (alist-get 'availableTransitions data) nil)))
-		       (transitions (alist-get 'transitions trdata)))
-		  (mapcar format-transition transitions)))
-	    (lambda (data _response)
-              (let* ((transitions (alist-get 'transitions data)))
-		(mapcar format-transition transitions)))))
-         (store (lambda (data response)
-                  (setq jira-active-issue-transitions
-                        (funcall extract data response))
-                  (when callback (funcall callback)))))
+         (store
+          (lambda (data _response)
+            (setq jira-active-issue-transitions
+                  (if bulk
+                      (mapcar (lambda (tr)
+                                (cons (alist-get 'statusName (alist-get 'to tr))
+                                      (alist-get 'transitionId tr)))
+                              (alist-get 'transitions
+                                         (seq-first (alist-get 'availableTransitions data))))
+                    (mapcar (lambda (tr)
+                              (cons (alist-get 'name (alist-get 'to tr))
+                                    (alist-get 'id tr)))
+                            (alist-get 'transitions data))))
+            (when callback (funcall callback))))
+         (fail (cl-function
+                (lambda (&key response error-thrown &allow-other-keys)
+                  (jira-api--callback-error-log response error-thrown)
+                  (message "Could not load the transitions of %s"
+                           (string-join issue-keys ", "))))))
     (if bulk
-	(jira-api-call
-	 "GET" "bulk/issues/transition"
-	 :params `(("issueIdsOrKeys" . ,(mapconcat #'identity issue-keys ",")))
-	 :callback store)
-      (jira-api-call "GET" (format "issue/%s/transitions" (cl-first issue-keys))
-                     :callback store))))
+        (jira-api-call "GET" "bulk/issues/transition"
+                       :params `(("issueIdsOrKeys" . ,(string-join issue-keys ",")))
+                       :callback store :error fail)
+      (jira-api-call "GET" (format "issue/%s/transitions" (car issue-keys))
+                     :callback store :error fail))))
 
 (cl-defun jira-api-get-statuses (&key force callback)
   "Get the list of allowed issues statuses.

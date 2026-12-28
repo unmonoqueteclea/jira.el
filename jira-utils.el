@@ -155,27 +155,29 @@
                    (:name . "Linked Issues")
                    (:formatter . jira-fmt-issuelinks)))))
 
-(defun jira-utils--tablist-marked-items ()
-  "Return the marked items in the current tablist, nil outside one.
-Elsewhere, such as in the Jira Detail buffer, tablist would return the
-line at point, whose id is nil."
-  (when (derived-mode-p 'tabulated-list-mode)
-    (tablist-get-marked-items)))
-
 (defun jira-utils-marked-items ()
-  "Return the marked items in the current tablist."
-  (mapcar (lambda (i) (car i)) (jira-utils--tablist-marked-items)))
+  "Return the keys of the marked items in the current tablist.
+With no marks, tablist returns the row at point.  Outside a tablist,
+such as in the Jira Detail buffer, return nil."
+  ;; outside a tablist, tablist would return the line at point with a nil id
+  (when (derived-mode-p 'tabulated-list-mode)
+    (mapcar #'car (tablist-get-marked-items))))
 
 (defun jira-utils-marked-item ()
   "Return the first marked item in the current tablist or the current issue key.
 Returns the first marked item in the current tablist, or the current issue
 key if we are in the Jira Detail buffer."
-  (or (car (car (jira-utils--tablist-marked-items))) jira-detail--current-key))
+  (or (car (jira-utils-marked-items)) jira-detail--current-key))
 
 (defun jira-utils-multiple-marked-items-p ()
   "Return t if there are multiple marked items in the current tablist."
-  (let ((marked-items (jira-utils--tablist-marked-items)))
-    (and marked-items (> (length marked-items) 1))))
+  (> (length (jira-utils-marked-items)) 1))
+
+(defun jira-utils-selected-items ()
+  "Return the issue keys an action applies to.
+These are the marked items in the current tablist, the row at point, or
+the issue shown in the Jira Detail buffer."
+  (or (jira-utils-marked-items) (list (jira-utils-marked-item))))
 
 (defun jira-utils-transient-description (prefix &optional item)
   "Return a transient description for the given ITEM (or the marked one)

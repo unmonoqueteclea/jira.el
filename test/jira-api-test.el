@@ -36,7 +36,6 @@
   (let ((jira-token "var-token"))
     (should (equal (jira-api--token) "var-token"))))
 
-(provide 'jira-api-test)
 (defun jira-api-test--transition-requests (issue-keys)
   "Return the (METHOD ENDPOINT) requests that list ISSUE-KEYS' transitions."
   (let ((jira-api-version 3) requests)
@@ -69,4 +68,5 @@
        (lambda () (setq callback-transitions jira-active-issue-transitions)))
       (should (equal callback-transitions '(("Pending" . "51")))))))
 
+(provide 'jira-api-test)
 ;;; jira-api-test.el ends here

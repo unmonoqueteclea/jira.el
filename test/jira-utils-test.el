@@ -40,4 +40,5 @@
     (should (equal (jira-utils-marked-items) '("EX-2")))
     (should (equal (jira-utils-marked-item) "EX-2"))))
 
+(provide 'jira-utils-test)
 ;;; jira-utils-test.el ends here

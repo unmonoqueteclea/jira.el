@@ -47,4 +47,18 @@
           (with-temp-buffer (funcall requested-callback))
           (should (eq setup-buffer menu-buffer)))))))
 
+(ert-deftest jira-actions-test-change-uses-menu-scope ()
+  ;; point may have moved to another issue while the transitions loaded
+  (let ((jira-api-version 3)
+        (jira-active-issue-transitions '(("Done" . "41")))
+        requests)
+    (cl-letf (((symbol-function 'transient-args) (lambda (_) '("--status=Done")))
+              ((symbol-function 'transient-scope) (lambda (&rest _) '("EX-1")))
+              ((symbol-function 'jira-utils-marked-items) (lambda () '("EX-2")))
+              ((symbol-function 'jira-api-call)
+               (lambda (method endpoint &rest _) (push (list method endpoint) requests))))
+      (jira-actions--change-issue))
+    (should (equal requests '(("POST" "issue/EX-1/transitions"))))))
+
+(provide 'jira-actions-test)
 ;;; jira-actions-test.el ends here

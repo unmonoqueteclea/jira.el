@@ -106,7 +106,9 @@
 (defun jira-actions--change-issue ()
   "Apply user-selected options to marked issue."
   (let* ((args (transient-args 'jira-actions-change-issue-menu))
-	 (items (or (jira-utils-marked-items) (list (jira-utils-marked-item))))
+	 ;; the issues the menu was opened for, even if point moved since
+	 (items (or (transient-scope 'jira-actions-change-issue-menu)
+                    (jira-utils-selected-items)))
 	 (bulk (jira-api-bulk-transitions-p items))
          (status (transient-arg-value "--status=" args))
          (resolution (transient-arg-value "--resolution=" args))
@@ -117,11 +119,9 @@
 			   (run-hooks 'jira-issues-changed-hook))
 			  ((derived-mode-p 'jira-detail-mode)
 			   (run-hooks 'jira-detail-changed-hook)))))
-         (hook (if bulk
-		   ;; bulk status change API is asynchronous, so we
-		   ;; wait same time before reloading the list
-		   (lambda (_data _response) (run-at-time "1.5 sec" nil hook-fn))
-		 (lambda (_data _response) (funcall hook-fn)))))
+         (hook (lambda (_data _response)
+                 ;; the bulk API is asynchronous: give it time before reloading
+                 (if bulk (run-at-time "1.5 sec" nil hook-fn) (funcall hook-fn)))))
     (when status-id
       (if bulk
 	  (jira-api-call
@@ -130,12 +130,12 @@
 					       ("transitionId" . ,status-id)))))
 	   :callback hook)
 	(jira-api-call
-	 "POST" (concat "issue/" (jira-utils-marked-item) "/transitions")
+	 "POST" (concat "issue/" (car items) "/transitions")
 	 :data `(("transition" . (("id" . ,status-id))))
 	 :callback hook)))
     (when (or resolution time-estimate)
       (jira-api-call
-       "PUT" (concat "issue/" (jira-utils-marked-item))
+       "PUT" (concat "issue/" (car items))
        :data `(("fields" .
 		,(let (fields)
                    (when resolution
@@ -163,19 +163,22 @@
    ("c" "Change" (lambda () (interactive) (jira-actions--change-issue)))]
 
   (interactive)
-  (let* ((items (or (jira-utils-marked-items) (list (jira-utils-marked-item)))))
-    (if (and items (seq-some #'identity items))
-	(progn
-          (message "Loading Jira transitions...")
-          ;; open the menu once the transitions are known, so that the
-          ;; status choices are never empty or from the previous issue
-          (let ((buffer (current-buffer)))
-            (jira-api-get-transitions
-             items (lambda ()
-                     (when (buffer-live-p buffer)
-                       (with-current-buffer buffer
-                         (transient-setup 'jira-actions-change-issue-menu)))))))
-      (message "Run jira-issues first"))))
+  (let ((items (jira-utils-selected-items))
+        (buffer (current-buffer)))
+    (if (not (seq-some #'identity items))
+        (message "Run jira-issues first")
+      (message "Loading Jira transitions...")
+      ;; open the menu once the transitions are known, so that the
+      ;; status choices are never empty or from the previous issue
+      (jira-api-get-transitions
+       items (lambda ()
+               ;; skip if another menu or the minibuffer took over meanwhile
+               (when (and (buffer-live-p buffer)
+                          (not (transient-active-prefix))
+                          (not (active-minibuffer-window)))
+                 (with-current-buffer buffer
+                   (transient-setup 'jira-actions-change-issue-menu
+                                    nil nil :scope items))))))))
 
 (defun jira-actions-open-issue (issue-key)
   "Open ISSUE-KEY in browser."
