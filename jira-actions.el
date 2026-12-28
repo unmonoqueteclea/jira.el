@@ -129,10 +129,16 @@
 	   :data `(("bulkTransitionInputs" . ((("selectedIssueIdsOrKeys" . ,items)
 					       ("transitionId" . ,status-id)))))
 	   :callback hook)
-	(jira-api-call
-	 "POST" (concat "issue/" (car items) "/transitions")
-	 :data `(("transition" . (("id" . ,status-id))))
-	 :callback hook)))
+	;; API v2 has no bulk endpoint: change each issue, and reload
+	;; once the last one is done
+	(let ((pending (length items)))
+	  (dolist (key items)
+	    (jira-api-call
+	     "POST" (concat "issue/" key "/transitions")
+	     :data `(("transition" . (("id" . ,status-id))))
+	     :callback (lambda (data response)
+	                 (when (zerop (cl-decf pending))
+	                   (funcall hook data response))))))))
     (when (or resolution time-estimate)
       (jira-api-call
        "PUT" (concat "issue/" (car items))

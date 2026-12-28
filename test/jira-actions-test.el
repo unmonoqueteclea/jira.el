@@ -60,5 +60,24 @@
       (jira-actions--change-issue))
     (should (equal requests '(("POST" "issue/EX-1/transitions"))))))
 
+(ert-deftest jira-actions-test-change-status-of-several-issues-v2 ()
+  ;; API v2 has no bulk endpoint, so each issue is changed on its own
+  (let ((jira-api-version 2)
+        (jira-active-issue-transitions '(("Done" . "41")))
+        requests refreshed)
+    (cl-letf (((symbol-function 'transient-args) (lambda (_) '("--status=Done")))
+              ((symbol-function 'transient-scope) (lambda (&rest _) '("EX-1" "EX-2")))
+              ((symbol-function 'run-hooks) (lambda (&rest _) (setq refreshed t)))
+              ((symbol-function 'derived-mode-p) (lambda (&rest _) t))
+              ((symbol-function 'jira-api-call)
+               (lambda (method endpoint &rest args)
+                 (push (list method endpoint) requests)
+                 (should-not refreshed)
+                 (funcall (plist-get args :callback) nil nil))))
+      (jira-actions--change-issue))
+    (should (equal (reverse requests) '(("POST" "issue/EX-1/transitions")
+                                        ("POST" "issue/EX-2/transitions"))))
+    (should refreshed)))
+
 (provide 'jira-actions-test)
 ;;; jira-actions-test.el ends here
