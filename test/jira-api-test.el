@@ -55,4 +55,18 @@
   (should (equal (jira-api-test--transition-requests '("EX-1" "EX-2"))
                  '(("GET" "bulk/issues/transition")))))
 
+(ert-deftest jira-api-test-transitions-callback-runs-after-update ()
+  (let ((jira-api-version 3)
+        (jira-active-issue-transitions nil)
+        callback-transitions)
+    (cl-letf (((symbol-function 'jira-api-call)
+               (lambda (_verb _endpoint &rest args)
+                 (funcall (plist-get args :callback)
+                          '((transitions ((id . "51") (to (name . "Pending")))))
+                          nil))))
+      (jira-api-get-transitions
+       '("TEST-1")
+       (lambda () (setq callback-transitions jira-active-issue-transitions)))
+      (should (equal callback-transitions '(("Pending" . "51")))))))
+
 ;;; jira-api-test.el ends here
