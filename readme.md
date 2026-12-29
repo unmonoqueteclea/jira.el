@@ -210,6 +210,7 @@ All options are in `M-x customize-group RET jira`. The most useful ones:
 | `jira-issues-default-type` | Default issue type filter, e.g. `"Bug"` (default `nil`) |
 | `jira-issues-sort-key` | Default sort column, `nil` keeps the `JQL` order (default `("Status" . nil)`) |
 | `jira-detail-reuse-buffer` | Reuse one detail buffer for all issues (default `nil`) |
+| `jira-detail-extra-fields` | Extra fields for the detail view's Custom Fields section (see below) |
 | `jira-comments-display-recent-first` | Show the newest comments first |
 | `jira-status-faces` | Custom faces per status name (see below) |
 | `jira-use-color-marks` | Show colored text from Jira (default `t`) |
@@ -231,6 +232,29 @@ specific status:
 
 All the filter menu arguments can also be saved permanently with `C-x C-s`, see the
 [transient docs](https://magit.vc/manual/transient/Saving-Values.html).
+
+### Custom fields
+
+To show a custom field in the detail view, add its name as shown in Jira to
+`jira-detail-extra-fields`. Field names work too for built-in fields:
+
+```elisp
+(setq jira-detail-extra-fields '("Story point estimate" "Start date" "Team"))
+```
+
+To add it as a column of the issues list, define it in `jira-issues-fields` and add its key
+to `jira-issues-table-fields`. The path names the field with `(custom "NAME")`, or with its
+id, like `customfield_10016`, and `:formatter` is optional:
+
+```elisp
+(add-to-list 'jira-issues-fields
+             '(:story-points . ((:path . (fields (custom "Story point estimate")))
+                                (:columns . 6)
+                                (:name . "Points"))))
+(add-to-list 'jira-issues-table-fields :story-points t)
+```
+
+Keys of `jira-issues-fields` can also go in `jira-detail-extra-fields`.
 
 ## FAQ
 

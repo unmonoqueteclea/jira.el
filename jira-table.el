@@ -54,6 +54,15 @@
   "Get FIELD parent from ALL-FIELDS."
   (car (cdr (jira-table-field-path all-fields field))))
 
+(defun jira-table-path-key (part)
+  "Return the API key for PART of a field path.
+A custom field is written as (custom NAME) and resolved through
+`jira-fields'; return nil if NAME is unknown."
+  (if (listp part)
+      (when-let* ((id (cdr (assoc (cadr part) jira-fields))))
+        (intern id))
+    part))
+
 (defun jira-table-extract-field (all-fields field issue-data)
   "Extract FIELD value from ISSUE-DATA alist.
 
@@ -63,12 +72,7 @@ ALL-FIELDS is the list of all fields available in the JIRA instance."
         (let ((result issue-data))
           (dolist (path field-path result)
             (when result
-              (setq result
-                    (alist-get
-                     (if (listp path) ;; custom fields
-                         (intern (or (cdr (assoc (car (cdr path)) jira-fields)) ""))
-                       path)
-                     result))))
+              (setq result (alist-get (jira-table-path-key path) result))))
           result)
       (alist-get field-path issue-data))))
 

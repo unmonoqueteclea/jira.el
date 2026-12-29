@@ -199,6 +199,43 @@ and the sections before it can't be found at point."
   (let* ((doc (alist-get 'description (alist-get 'fields issue))))
     (insert  (jira-doc-format doc))))
 
+(defcustom jira-detail-extra-fields nil
+  "Extra fields to show in the Custom Fields section of the detail view.
+Each entry is either the name of a Jira field, as shown in Jira (for
+example \"Story point estimate\"), or a key of `jira-issues-fields'."
+  :type '(repeat (choice (string :tag "Jira field name")
+                         (symbol :tag "Key of jira-issues-fields")))
+  :group 'jira)
+
+(defun jira-detail--format-value (value)
+  "Format VALUE, a field value of any type, as text."
+  (cond
+   ((or (null value) (eq value :null)) "")
+   ((stringp value) value)
+   ((numberp value) (format "%s" value))
+   ((vectorp value) (mapconcat #'jira-detail--format-value value ", "))
+   ((equal (alist-get 'type value) "doc") (jira-doc-format value))
+   ((consp value)
+    (format "%s" (or (alist-get 'displayName value) (alist-get 'value value)
+                     (alist-get 'name value) (alist-get 'key value) value)))
+   (t (format "%s" value))))
+
+(defun jira-detail--issue-extra-fields (issue)
+  "Show the fields of ISSUE listed in `jira-detail-extra-fields'."
+  (dolist (field jira-detail-extra-fields)
+    (if (stringp field)
+        (let ((id (cdr (assoc field jira-fields))))
+          (insert (jira-detail--header field)
+                  (if id
+                      (jira-detail--format-value
+                       (alist-get (intern id) (alist-get 'fields issue)))
+                    "(unknown field)")
+                  "\n"))
+      (insert (jira-detail--header (or (jira-table-field-name jira-issues-fields field)
+                                       (symbol-name field)))
+              (jira-detail--issue-fmt issue field)
+              "\n"))))
+
 (defcustom jira-detail-show-announcements t
   "Whether to show announcements in Jira detail view."
   :type 'boolean
@@ -247,6 +284,13 @@ and the sections before it can't be found at point."
                 (insert "and " (jira-fmt-set-face "U" 'jira-face-date)
                         " to update a field.")
                 (insert "\n----------------------------------------------------------------\n\n"))))
+          ;; section: Custom Fields, only if the user asked for some
+          (when jira-detail-extra-fields
+            (magit-insert-section (custom-fields nil nil)
+              (magit-insert-heading "🧩 Custom Fields")
+              (magit-insert-section-body
+                (jira-detail--issue-extra-fields issue)
+                (insert "\n"))))
           (magit-insert-section (description nil nil)
             (magit-insert-heading "📄 Description")
             (magit-insert-section-body
@@ -642,9 +686,14 @@ CALLBACK is called with the watchers data."
 
 (defun jira-detail-show-issue (key)
   "Retrieve and show the detail information of the issue with KEY."
-  (jira-api-call
-   "GET" (concat "issue/" key)
-   :callback (lambda (data _) (jira-detail--issue key data))))
+  (let ((show (lambda ()
+                (jira-api-call
+                 "GET" (concat "issue/" key)
+                 :callback (lambda (data _) (jira-detail--issue key data))))))
+    ;; extra fields given by name need their ids from `jira-fields'
+    (if (seq-some #'stringp jira-detail-extra-fields)
+        (jira-api-get-fields :callback show)
+      (funcall show))))
 
 (defun jira-detail--remove-comment-at-point ()
   "Remove the comment at point."

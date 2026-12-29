@@ -96,17 +96,25 @@ column headers."
   "Retrieve issues from the given JQL filter and call CALLBACK function.
 
 PAGE-TOKEN is optional and used for pagination."
-  (let* ((parent (lambda (fd) (jira-table-field-parent jira-issues-fields fd)))
-         (fields (append (mapcar parent jira-issues-table-fields)
-			 jira-issues-required-fields))
-         (params `(("jql" . ,jql)
-                   ("maxResults" . ,jira-issues-max-results)
-                   ("fields" . ,(mapconcat (lambda (x) (format "%s" x))
-                                           (cl-remove nil fields) ",")))))
-    (when page-token
-      (setq params (append params `(("nextPageToken" . ,page-token)))))
-    (when jira-debug (message (concat "Get issues with jql " jql)))
-    (jira-api-search :params params :callback callback :errback #'jira-issues--fetch-error)))
+  (let* ((parents (mapcar (lambda (fd) (jira-table-field-parent jira-issues-fields fd))
+                          jira-issues-table-fields))
+         (search
+          (lambda ()
+            (let* ((fields (append (mapcar #'jira-table-path-key parents)
+                                   jira-issues-required-fields))
+                   (params `(("jql" . ,jql)
+                             ("maxResults" . ,jira-issues-max-results)
+                             ("fields" . ,(mapconcat (lambda (x) (format "%s" x))
+                                                     (cl-remove nil fields) ",")))))
+              (when page-token
+                (setq params (append params `(("nextPageToken" . ,page-token)))))
+              (when jira-debug (message (concat "Get issues with jql " jql)))
+              (jira-api-search :params params :callback callback
+                               :errback #'jira-issues--fetch-error)))))
+    ;; columns that name a custom field need its id from `jira-fields'
+    (if (seq-some #'consp parents)
+        (jira-api-get-fields :callback search)
+      (funcall search))))
 
 (defun jira-issues--api-filters-and (filters)
   "Concat all FILTERS with AND."

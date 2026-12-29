@@ -40,5 +40,32 @@
   (should-not (jira-detail-test--field-on-line "said a comment"))
   (should-not (jira-detail-test--field-on-line "italic comment")))
 
+(ert-deftest jira-detail-test-path-key-resolves-custom-fields ()
+  (let ((jira-fields '(("Start date" . "customfield_10015"))))
+    (should (eq (jira-table-path-key 'fields) 'fields))
+    (should (eq (jira-table-path-key '(custom "Start date")) 'customfield_10015))
+    (should-not (jira-table-path-key '(custom "Unknown")))))
+
+(ert-deftest jira-detail-test-format-value ()
+  (should (equal (jira-detail--format-value nil) ""))
+  (should (equal (jira-detail--format-value :null) ""))
+  (should (equal (jira-detail--format-value 5) "5"))
+  (should (equal (jira-detail--format-value "x") "x"))
+  (should (equal (jira-detail--format-value '((displayName . "Ana") (accountId . "1"))) "Ana"))
+  (should (equal (jira-detail--format-value '((value . "High") (id . "3"))) "High"))
+  (should (equal (jira-detail--format-value ["a" ((name . "b"))]) "a, b")))
+
+(ert-deftest jira-detail-test-extra-fields ()
+  (let ((jira-fields '(("Start date" . "customfield_10015")))
+        (jira-detail-extra-fields '("Start date" "Missing" :priority-name))
+        (issue '((fields (customfield_10015 . "2026-12-01")
+                         (priority (name . "Medium"))))))
+    (with-temp-buffer
+      (jira-detail--issue-extra-fields issue)
+      (let ((text (buffer-string)))
+        (should (string-match-p "Start date +2026-12-01" text))
+        (should (string-match-p "Missing +(unknown field)" text))
+        (should (string-match-p "Priority +Medium" text))))))
+
 (provide 'jira-detail-test)
 ;;; jira-detail-test.el ends here
