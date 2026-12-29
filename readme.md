@@ -15,9 +15,9 @@ Emacs integration for [Atlassian's Jira](https://www.atlassian.com/software/jira
   attachments and watchers.
 - ✏️ **Edit from Emacs**: change status, update any field with completion, write and edit
   comments and descriptions using Jira markup.
-- 🧩 **Create subtasks**, add watchers, upload and delete attachments.
-- ⏱️ **Log work** and browse your [Tempo](https://www.tempo.io/products/jira-time-tracking)
-  worklogs for the week.
+- 🧩 **Create issues and subtasks**, add watchers, upload and delete attachments.
+- ⏱️ **Log work**, see the worklogs of an issue, and browse your
+  [Tempo](https://www.tempo.io/products/jira-time-tracking) worklogs for the week.
 - 📤 **Export** issue lists to `Markdown`, `Org-mode` or `CSV`.
 - 🌐 Works with **Jira Cloud and Jira Server / Data Center** (REST API v3 and v2), and with
   **several Jira instances** at once.
@@ -126,6 +126,7 @@ remembered for the session; press `C-x C-k` in the menu to reset them.
 | `I` | Show issue detail |
 | `C` | Change status, resolution or remaining estimate of the selected issues |
 | `W` | Add a worklog |
+| `N` | Create an issue (also `M-x jira-create-issue` from anywhere) |
 | `O` | Open issue in the browser |
 | `c` | Copy issue key |
 | `f` | Find an issue by key or URL |
@@ -137,6 +138,10 @@ remembered for the session; press `C-x C-k` in the menu to reset them.
 
 The list is a [tablist](https://github.com/politza/tablist) buffer, so you can also mark
 several issues (`m`, `u`) to change them at once, and sort or filter the table.
+
+When creating an issue, `N` asks for the project, the issue type and its required fields,
+then offers to add it to an active or future sprint (for projects with a scrum board) and
+to write a description in the editor.
 
 ### Issue detail
 

@@ -579,6 +579,33 @@ Optionally calls CALLBACK if provided and makes the request synchronous if SYNC.
 	 (response (jira-api-call "GET" url :callback callback :sync sync)))
     (when sync (request-response-data response))))
 
+(defun jira-api--agile-url (path)
+  "Return the URL of PATH in the Jira Software (agile) API."
+  (concat (file-name-as-directory (jira-api--get-current-url)) "rest/agile/1.0/" path))
+
+(defun jira-api-get-project-sprints (project-key)
+  "Return the active and future sprints of PROJECT-KEY as (NAME . ID).
+They come from the project's scrum boards, so a new sprint is offered
+even before any issue is in it."
+  (let* ((boards (request-response-data
+                  (jira-api-call "GET" (jira-api--agile-url "board")
+                                 :params `(("projectKeyOrId" . ,project-key)
+                                           ("type" . "scrum"))
+                                 :sync t)))
+         sprints)
+    (seq-doseq (board (alist-get 'values boards))
+      (let ((data (request-response-data
+                   (jira-api-call "GET" (jira-api--agile-url
+                                         (format "board/%s/sprint" (alist-get 'id board)))
+                                  :params '(("state" . "active,future"))
+                                  :sync t))))
+        (seq-doseq (sprint (alist-get 'values data))
+          (unless (rassoc (alist-get 'id sprint) sprints)
+            (push (cons (format "%s (%s)" (alist-get 'name sprint) (alist-get 'state sprint))
+                        (alist-get 'id sprint))
+                  sprints)))))
+    (nreverse sprints)))
+
 (cl-defun jira-api-get-linked-issues (issue-key &key callback sync)
   "Get linked issues for ISSUE-KEY.
 

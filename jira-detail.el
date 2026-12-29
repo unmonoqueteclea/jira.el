@@ -778,7 +778,64 @@ CALLBACK is called with the watchers data."
   (jira-api-call
    "POST" "issue/"
    :data `(("fields" . ,fields))
-   :callback (lambda (data _response) (jira-detail-show-issue (alist-get 'key data)))))
+   :callback (lambda (data _response)
+               (message "Created %s" (alist-get 'key data))
+               (jira-detail-show-issue (alist-get 'key data)))
+   :error (cl-function
+           (lambda (&key response &allow-other-keys)
+             (message "Could not create the issue: %s"
+                      (jira-api-error-summary (request-response-data response)))))))
+
+(defun jira-detail--ask-project ()
+  "Ask for a project key, offering the recent projects."
+  (let* ((choices (mapcar (lambda (p) (format "%s  %s" (car p) (cdr p))) jira-projects))
+         (answer (completing-read "Project: " choices nil nil)))
+    (upcase (car (split-string answer)))))
+
+(defun jira-detail--ask-issue-type (project)
+  "Ask for one of PROJECT's issue types that is not a subtask; return its id."
+  (let* ((types-key (if (= jira-api-version 3) 'issueTypes 'values))
+         (types (seq-remove (lambda (type) (eq (alist-get 'subtask type) t))
+                            (alist-get types-key (jira-api-get-project-issue-types
+                                                  project :sync t))))
+         (choices (mapcar (lambda (type) (cons (alist-get 'name type) (alist-get 'id type)))
+                          types)))
+    (if choices
+        (cdr (assoc (completing-read "Issue type: " choices nil t) choices))
+      (user-error "No issue types found for project %s" project))))
+
+;;;###autoload
+(defun jira-create-issue (project)
+  "Create an issue in PROJECT, asking for its type and required fields.
+If the project has a Sprint field and sprints, it offers to add the
+issue to one, and it offers to write a description."
+  (interactive (list (jira-detail--ask-project)))
+  (let* ((type-id (jira-detail--ask-issue-type project))
+         (metadata (jira-api-get-create-metadata project type-id :sync t))
+         (meta-fields (alist-get (if (= jira-api-version 3) 'fields 'values) metadata))
+         (has-field (lambda (name)
+                      (seq-find (lambda (f) (equal (alist-get 'name f) name)) meta-fields)))
+         (fields nil))
+    (jira-complete--issue-from-metadata
+     metadata :issue-type type-id :project-key project
+     :callback (lambda (values) (setq fields values)))
+    ;; the create API takes the sprint as its id
+    (when-let* ((sprint-field (funcall has-field "Sprint"))
+                (sprints (jira-api-get-project-sprints project))
+                (choice (completing-read "Sprint (empty for none): " sprints nil t)))
+      (unless (string-empty-p choice)
+        (push (cons (alist-get (if (= jira-api-version 3) 'key 'fieldId) sprint-field)
+                    (cdr (assoc choice sprints)))
+              fields)))
+    (if (and (funcall has-field "Description")
+             (not (assoc "description" fields))
+             (y-or-n-p "Write a description? "))
+        (jira-edit-create-editor-buffer
+         (format "*Jira New Issue [%s]*" project) ""
+         (lambda (text)
+           (jira-detail--create-issue-from-fields
+            (cons (cons "description" (jira-doc-build text)) fields))))
+      (jira-detail--create-issue-from-fields fields))))
 
 (defun jira-detail--update-timetracking-action (field-id value key)
   "Update timetracking FIELD-ID with VALUE for the current issue KEY."
@@ -1095,7 +1152,7 @@ Opens the issues list filtered to show only children of the current Epic/Story."
                  (lambda (item)
                    (cons (format "%s" (cdr (assoc 'name item))) (cdr (assoc 'id item))))
                  subtasks-types)))
-          (completing-read "Select subtask type: " choices nil t))
+          (cdr (assoc (completing-read "Select subtask type: " choices nil t) choices)))
       (alist-get 'id (car subtasks-types)))))
 
 (defun jira-detail--create-subtask ()

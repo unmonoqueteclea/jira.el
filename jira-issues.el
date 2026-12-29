@@ -367,6 +367,7 @@ to their default values, e.g. `--myself' comes back after removing it."
 		  (lambda () (interactive) (jira-detail-find-issue-by-key)))
 		 ("T" "Jump to Tempo worklogs"
 		  (lambda () (interactive) (jira-issues--jump-to-tempo)))
+		 ("N" "Create issue" jira-create-issue)
 		 ("H" "Switch JIRA host" jira-issues--switch-host-and-refresh)
 		 ("e" "Export issues" jira-export-menu)
                  ("M-n" "Next page" jira-issues-next-page)
@@ -408,6 +409,7 @@ to their default values, e.g. `--myself' comes back after removing it."
     (define-key map "O" (lambda () (interactive)
                           (jira-actions-open-issue (jira-utils-marked-item))))
     (define-key map "W" 'jira-actions-add-worklog-menu)
+    (define-key map "N" 'jira-create-issue)
     (define-key map "e" 'jira-export-menu)
     (define-key map (kbd "M-n") 'jira-issues-next-page)
     (define-key map (kbd "M-p") 'jira-issues-previous-page)
