@@ -150,6 +150,7 @@ several issues (`m`, `u`) to change them at once, and sort or filter the table.
 | `S` | Create a subtask |
 | `A` | Attach a file |
 | `w` | Add or remove watchers |
+| `W` | Log time on the issue |
 | `P` | Show the parent issue |
 | `K` | List the issue's children |
 | `O` | Open issue in the browser |
@@ -185,8 +186,12 @@ files in a Dired buffer to an issue. It's handy to bind it globally:
 
 ### Worklogs and Tempo
 
-Press `W` on an issue to log time. With Tempo configured, `M-x jira-tempo` (or `T` from the
-issues list) lists your worklogs for the current week, where `D` deletes the selected one.
+Press `W` on an issue, in the list or the detail view, to log time. The detail view shows
+the time logged and a Worklogs section with its entries, and adding `:time-spent` to
+`jira-issues-table-fields` shows a "Logged" column in the issues list.
+
+With Tempo configured, `M-x jira-tempo` (or `T` from the issues list) lists your worklogs
+for the current week, where `D` deletes the selected one.
 
 ### Exporting
 

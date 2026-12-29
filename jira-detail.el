@@ -146,6 +146,7 @@ and the sections before it can't be found at point."
         (project (jira-detail--issue-fmt issue :project-name))
         (estimate (jira-detail--issue-fmt issue :original-estimate))
         (remaining (jira-detail--issue-fmt issue :remaining-time))
+        (logged (jira-detail--issue-fmt issue :time-spent))
         (ratio (jira-detail--issue-fmt issue :work-ratio))
         (fix-versions (jira-detail--issue-fmt issue :fix-versions))
         (summary (jira-detail--issue-fmt issue :summary)))
@@ -157,7 +158,7 @@ and the sections before it can't be found at point."
     (insert (jira-detail--header "Project") project "\n")
     (insert (jira-detail--header "Time")
             estimate
-            " (remaining: " remaining ")\n")
+            " (logged: " logged ", remaining: " remaining ")\n")
     (insert (jira-detail--header "Work Ratio") ratio "\n")
     (insert (jira-detail--header "Fix Versions") fix-versions "\n")
     (insert (jira-detail--header "Summary") summary "\n")))
@@ -301,6 +302,7 @@ example \"Story point estimate\"), or a key of `jira-issues-fields'."
       (set-marker-insertion-type (oref magit-root-section end) t))
     (jira-detail--show-attachments key issue)
     (jira-detail--show-subtasks key issue)
+    (jira-detail--show-worklogs key issue)
     (jira-detail--show-children-section key)
     (jira-detail--show-linked-issues key issue)
     (jira-detail--show-other key)
@@ -386,6 +388,36 @@ example \"Story point estimate\"), or a key of `jira-issues-fields'."
                     (let ((subtask-key (alist-get 'key subtask)))
                       (magit-insert-section (jira-subtask-section subtask-key nil)
                         (jira-detail--format-issue-entry subtask)))))
+                (insert "\n")))))))))
+
+(defun jira-detail--show-worklogs (key issue)
+  "Display the worklogs of ISSUE with key KEY, newest first."
+  (let* ((worklog (alist-get 'worklog (alist-get 'fields issue)))
+         (entries (reverse (append (alist-get 'worklogs worklog) nil)))
+         (total (or (alist-get 'total worklog) 0)))
+    (when entries
+      (with-current-buffer (jira-detail--get-issue-buffer key)
+        (let ((inhibit-read-only t))
+          (goto-char (point-max))
+          (jira-detail--insert-in-root
+            (magit-insert-section (jira-issue-worklogs nil nil)
+              (magit-insert-heading
+                (if (> total (length entries))
+                    (format "⏱ Worklogs (%d of %d)" (length entries) total)
+                  "⏱ Worklogs"))
+              (magit-insert-section-body
+                (dolist (entry entries)
+                  (let ((comment (alist-get 'comment entry)))
+                    (insert (jira-fmt-datetime (alist-get 'started entry))
+                            "  " (jira-fmt-set-face (alist-get 'timeSpent entry) 'jira-face-h1)
+                            "  " (or (alist-get 'displayName (alist-get 'author entry)) "")
+                            (if comment
+                                (concat "  " (string-trim
+                                              (if (stringp comment)
+                                                  comment
+                                                (jira-doc-format comment))))
+                              "")
+                            "\n")))
                 (insert "\n")))))))))
 
 (defvar-keymap jira-child-issue-section-map
@@ -936,6 +968,7 @@ In Dired buffers, attach all marked files, or the current file."
    ("U" "Update issue field"
     (lambda () (interactive) (jira-detail--update-field)))
    ("w" "Update watchers" jira-detail--watchers-menu)
+   ("W" "Add worklog" jira-actions-add-worklog-menu)
    ("f" "Find issue by key/url"
     (lambda () (interactive) (jira-detail-find-issue-by-key)))
    ("c" "Copy selected issue id to clipboard"
@@ -1006,6 +1039,7 @@ In Dired buffers, attach all marked files, or the current file."
 		  (interactive) (jira-detail--show-children)))
     (define-key map (kbd "S")
 		(lambda () "Add subtask" (interactive) (jira-detail--create-subtask)))
+    (define-key map (kbd "W") 'jira-actions-add-worklog-menu)
     map)
   "Keymap for Jira Issue Detail buffers.")
 

@@ -67,5 +67,34 @@
         (should (string-match-p "Missing +(unknown field)" text))
         (should (string-match-p "Priority +Medium" text))))))
 
+(ert-deftest jira-detail-test-worklogs ()
+  (let* ((jira-datetime-format "%F")
+         (entry (lambda (started spent text)
+                  `((started . ,started) (timeSpent . ,spent)
+                    (author (displayName . "Ana"))
+                    (comment (type . "doc") (version . 1)
+                             (content . [((type . "paragraph")
+                                          (content . [((type . "text") (text . ,text))]))])))))
+         (issue `((fields (worklog (total . 3)
+                                   (worklogs . [,(funcall entry "2026-10-01T10:00:00.000+0000" "1h" "first")
+                                                ,(funcall entry "2026-10-02T10:00:00.000+0000" "30m" "second")]))))))
+    (cl-letf (((symbol-function 'jira-detail--get-issue-buffer) (lambda (_) (current-buffer))))
+      (with-temp-buffer
+        (magit-section-mode)
+        (let ((inhibit-read-only t))
+          (magit-insert-section (jira-issue-detail nil nil) (insert "root\n"))
+          (set-marker-insertion-type (oref magit-root-section end) t)
+          (jira-detail--show-worklogs "EX-1" issue))
+        (let ((text (buffer-substring-no-properties (point-min) (point-max))))
+          (should (string-match-p "Worklogs (2 of 3)" text))
+          ;; newest first
+          (should (string-match-p "2026-10-02  30m  Ana  second\n2026-10-01  1h  Ana  first" text)))))))
+
+(ert-deftest jira-detail-test-no-worklogs ()
+  (with-temp-buffer
+    (cl-letf (((symbol-function 'jira-detail--get-issue-buffer) (lambda (_) (current-buffer))))
+      (jira-detail--show-worklogs "EX-1" '((fields (worklog (total . 0) (worklogs . []))))))
+    (should (string-empty-p (buffer-string)))))
+
 (provide 'jira-detail-test)
 ;;; jira-detail-test.el ends here

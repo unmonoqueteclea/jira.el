@@ -39,9 +39,11 @@
 (require 'jira-users)
 
 (defun jira-actions--marked-issue-description ()
-  "Get the description of the marked issue from `jira-issues-key-summary-map'."
+  "Get the summary of the marked issue, or of the issue in the detail view."
   (let ((issue-key (jira-utils-marked-item)))
-    (gethash issue-key jira-issues-key-summary-map)))
+    (or (and (hash-table-p (bound-and-true-p jira-issues-key-summary-map))
+             (gethash issue-key jira-issues-key-summary-map))
+        (alist-get 'summary (alist-get 'fields (bound-and-true-p jira-detail--current))))))
 
 (defun jira-actions--add-worklog ()
   "Add a worklog to marked issue."
@@ -53,7 +55,8 @@
          (time (transient-arg-value "--time=" args))
          (adjust-estimate
           (if (and estimate (not (string-empty-p estimate))) "new" "auto"))
-         (issue-key (jira-utils-marked-item)))
+         (issue-key (jira-utils-marked-item))
+         (buffer (current-buffer)))
     (jira-api-call
      "POST" (concat "issue/" issue-key "/worklog")
      :params `(("notifyUsers" . ,(if notify "true" "false"))
@@ -69,13 +72,18 @@
              ("timeSpent" . ,time))
      :callback (lambda (_data _response)
                  (message "Added %s worklog to %s" time issue-key)
-                 ;; Tempo worklogs can only be listed with a Tempo token
-                 (if (jira-api--tempo-token)
-                     (progn (kill-buffer "*Jira Issues*")
-                            (jira-tempo))
-                   (when (get-buffer "*Jira Issues*")
-                     (with-current-buffer "*Jira Issues*"
-                       (run-hooks 'jira-issues-changed-hook))))))))
+                 (cond
+                  ;; added from the detail view: show it there
+                  ((and (buffer-live-p buffer)
+                        (with-current-buffer buffer (derived-mode-p 'jira-detail-mode)))
+                   (with-current-buffer buffer (run-hooks 'jira-detail-changed-hook)))
+                  ;; Tempo worklogs can only be listed with a Tempo token
+                  ((jira-api--tempo-token)
+                   (kill-buffer "*Jira Issues*")
+                   (jira-tempo))
+                  ((get-buffer "*Jira Issues*")
+                   (with-current-buffer "*Jira Issues*"
+                     (run-hooks 'jira-issues-changed-hook))))))))
 
 (transient-define-prefix jira-actions-add-worklog-menu ()
   "Show menu for adding a Worklog to a Jira Issue."
