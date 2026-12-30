@@ -107,7 +107,8 @@
                                               ((key . "summary") (name . "Summary") (required . t)
                                                (schema (type . "string")))
                                               ((key . "customfield_10020") (name . "Sprint")
-                                               (required . :json-false) (schema (type . "array")))
+                                               (required . :json-false)
+                                               (schema (type . "array") (custom . "com.pyxis.greenhopper.jira:gh-sprint")))
                                               ((key . "description") (name . "Description")
                                                (required . :json-false))]))))
               ((symbol-function 'jira-api-get-project-sprints)
@@ -137,6 +138,18 @@
                         ;; both boards show the same sprint
                         '((values . [((id . 7) (name . "S1") (state . "active"))])))))))
     (should (equal (jira-api-get-project-sprints "EX") '(("S1 (active)" . 7))))))
+
+(ert-deftest jira-complete-test-metadata-shapes ()
+  ;; Cloud (v2 and v3) uses `fields' with `key' and `fieldId';
+  ;; Server and Data Center v2 use `values' with `fieldId'
+  (let ((cloud '((fields . [((key . "summary") (fieldId . "summary") (required . t))])))
+        (server '((values . [((fieldId . "summary") (required . t))]))))
+    (dolist (metadata (list cloud server))
+      (let ((jira-api-version 2) result)
+        (cl-letf (((symbol-function 'jira-complete-ask-field) (lambda (_) "S")))
+          (jira-complete--issue-from-metadata
+           metadata :callback (lambda (values) (setq result values))))
+        (should (equal result '(("summary" . "S"))))))))
 
 (provide 'jira-detail-test)
 ;;; jira-detail-test.el ends here

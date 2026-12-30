@@ -38,10 +38,13 @@
 (require 'jira-utils)
 (require 'jira-users)
 
+(defvar jira-issues-key-summary-map)
+
 (defun jira-actions--marked-issue-description ()
   "Get the summary of the marked issue, or of the issue in the detail view."
   (let ((issue-key (jira-utils-marked-item)))
-    (or (and (hash-table-p (bound-and-true-p jira-issues-key-summary-map))
+    (or (and (boundp 'jira-issues-key-summary-map)
+             (hash-table-p jira-issues-key-summary-map)
              (gethash issue-key jira-issues-key-summary-map))
         (alist-get 'summary (alist-get 'fields (bound-and-true-p jira-detail--current))))))
 
@@ -124,7 +127,7 @@
 Empty answers are left out."
   (delq nil (mapcar (lambda (f)
                       (let ((value (jira-complete-ask-field f)))
-                        (unless (member value '(nil ""))
+                        (unless (member value '(nil "" ((id)) ((id . ""))))
                           (cons (alist-get 'fieldId f) value))))
                     fields)))
 

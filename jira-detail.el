@@ -790,14 +790,21 @@ CALLBACK is called with the watchers data."
   "Ask for a project key, offering the recent projects."
   (let* ((choices (mapcar (lambda (p) (format "%s  %s" (car p) (cdr p))) jira-projects))
          (answer (completing-read "Project: " choices nil nil)))
-    (upcase (car (split-string answer)))))
+    (if (string-blank-p answer)
+        (user-error "No project given")
+      (upcase (car (split-string answer))))))
+
+(defun jira-detail--issue-types (project)
+  "Return the issue types of PROJECT.
+Jira Cloud lists them under `issueTypes', Server and Data Center v2
+under `values'."
+  (let ((data (jira-api-get-project-issue-types project :sync t)))
+    (or (alist-get 'issueTypes data) (alist-get 'values data))))
 
 (defun jira-detail--ask-issue-type (project)
   "Ask for one of PROJECT's issue types that is not a subtask; return its id."
-  (let* ((types-key (if (= jira-api-version 3) 'issueTypes 'values))
-         (types (seq-remove (lambda (type) (eq (alist-get 'subtask type) t))
-                            (alist-get types-key (jira-api-get-project-issue-types
-                                                  project :sync t))))
+  (let* ((types (seq-remove (lambda (type) (eq (alist-get 'subtask type) t))
+                            (jira-detail--issue-types project)))
          (choices (mapcar (lambda (type) (cons (alist-get 'name type) (alist-get 'id type)))
                           types)))
     (if choices
@@ -812,22 +819,26 @@ issue to one, and it offers to write a description."
   (interactive (list (jira-detail--ask-project)))
   (let* ((type-id (jira-detail--ask-issue-type project))
          (metadata (jira-api-get-create-metadata project type-id :sync t))
-         (meta-fields (alist-get (if (= jira-api-version 3) 'fields 'values) metadata))
-         (has-field (lambda (name)
-                      (seq-find (lambda (f) (equal (alist-get 'name f) name)) meta-fields)))
+         (meta-fields (jira-complete--metadata-fields metadata))
+         (sprint-field (seq-find (lambda (f)
+                                   (equal (alist-get 'custom (alist-get 'schema f))
+                                          "com.pyxis.greenhopper.jira:gh-sprint"))
+                                 meta-fields))
+         (sprint-id (and sprint-field (jira-complete--field-id sprint-field)))
          (fields nil))
     (jira-complete--issue-from-metadata
      metadata :issue-type type-id :project-key project
      :callback (lambda (values) (setq fields values)))
     ;; the create API takes the sprint as its id
-    (when-let* ((sprint-field (funcall has-field "Sprint"))
+    (when-let* ((sprint-id)
+                ((not (assoc sprint-id fields)))
                 (sprints (jira-api-get-project-sprints project))
                 (choice (completing-read "Sprint (empty for none): " sprints nil t)))
       (unless (string-empty-p choice)
-        (push (cons (alist-get (if (= jira-api-version 3) 'key 'fieldId) sprint-field)
-                    (cdr (assoc choice sprints)))
+        (push (cons sprint-id (cdr (assoc choice sprints)))
               fields)))
-    (if (and (funcall has-field "Description")
+    (if (and (seq-find (lambda (f) (equal (jira-complete--field-id f) "description"))
+                       meta-fields)
              (not (assoc "description" fields))
              (y-or-n-p "Write a description? "))
         (jira-edit-create-editor-buffer
@@ -1139,10 +1150,7 @@ Opens the issues list filtered to show only children of the current Epic/Story."
 (defun jira-detail--create-subtask-type ()
   "Find subtasks types available for the current project, asking the user to
  choose one if there are multiple options."
-  (let* ((types-key (if (= jira-api-version 3) 'issueTypes 'values))
-         (project (jira-detail--project-key))
-         (response (jira-api-get-project-issue-types project :sync t))
-         (types (alist-get types-key response))
+  (let* ((types (jira-detail--issue-types (jira-detail--project-key)))
          (subtasks-types
           (cl-remove-if-not (lambda (item) (eq (cdr (assoc 'subtask item)) t))
 			    (append types nil))))

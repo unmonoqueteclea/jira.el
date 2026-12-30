@@ -337,7 +337,7 @@ CALLBACK is the function to call after the request is done."
                        (setq jira-fields
 			     (mapcar (lambda (field)
                                        (cons (cdr (assoc 'name field))
-					     (cdr (assoc 'key field))))
+					     (or (cdr (assoc 'key field)) (cdr (assoc 'id field)))))
 				     data))))
             (next (lambda (&rest _args) (when callback (funcall callback)))))
         (jira-api-call "GET" "field" :callback success :complete next))

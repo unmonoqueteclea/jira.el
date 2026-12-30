@@ -209,6 +209,16 @@ FD comes from the result of the metadata call."
           s))))))
 
 
+(defun jira-complete--metadata-fields (metadata)
+  "Return the fields of create METADATA.
+Jira Cloud lists them under `fields', Jira Server and Data Center v2
+under `values'."
+  (or (alist-get 'fields metadata) (alist-get 'values metadata)))
+
+(defun jira-complete--field-id (field)
+  "Return the id of a create metadata FIELD."
+  (or (alist-get 'fieldId field) (alist-get 'key field)))
+
 (cl-defun jira-complete--issue-from-metadata
     (metadata &key issue-type project-key parent-key callback)
   "Create a Jira issue asking the user values for each of the fields
@@ -220,25 +230,23 @@ CALLBACK is called with the created issue data.
 
 If project-key or parent-key are provided, they will be used to automatically
 fill the \\='project\\=' and \\='parent\\=' fields."
-  (let* ((metadata-key (if (= jira-api-version 3) 'fields 'values))
-         (field-key (if (= jira-api-version 3) 'key 'fieldId))
-         (fields (alist-get metadata-key metadata))
+  (let* ((fields (jira-complete--metadata-fields metadata))
 	 (required-fields
 	  (seq-filter (lambda (field)
 			(and (eq (alist-get 'required field) t)
 			     (not (eq (alist-get 'hasDefaultValue field) t))))
 		      fields))
 	 (required-fields-keys
-          (mapcar (lambda (field) (alist-get field-key field)) required-fields))
+          (mapcar (lambda (field) (jira-complete--field-id field)) required-fields))
 	 (field-values
 	  (mapcar
 	   (lambda (field)
 	     (cond
-              ((and parent-key (string= (alist-get field-key field) "parent"))
+              ((and parent-key (string= (jira-complete--field-id field) "parent"))
 	       `((key . ,parent-key)))
-	      ((and project-key (string= (alist-get field-key field) "project"))
+	      ((and project-key (string= (jira-complete--field-id field) "project"))
 	       `((key . ,project-key)))
-	      ((and issue-type (string= (alist-get field-key field) "issuetype"))
+	      ((and issue-type (string= (jira-complete--field-id field) "issuetype"))
 	       `((id . ,issue-type)))
 	      (t
 	       (jira-complete-ask-field field))))
