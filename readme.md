@@ -282,6 +282,15 @@ Keys of `jira-issues-fields` can also go in `jira-detail-extra-fields`.
   I don't have access to one, so support relies on the official documentation and on
   your issues and PRs. Set `jira-api-version` to `2` if your instance needs it.
 
+- **Requests fail with "exited abnormally with code 60".**
+  That is curl failing to verify your server's SSL certificate, usually because it is
+  self-signed or signed by your company's own certificate authority. Point curl to that
+  certificate with `(setq request-curl-options '("--cacert" "/path/to/company-ca.pem"))`,
+  or add it to your system's trusted certificates. You can also make `request` use Emacs'
+  built-in networking instead of curl with `(setq request-backend 'url-retrieve)`. As a
+  last resort, `'("-k")` in `request-curl-options` skips the check altogether, which is
+  insecure. See [#57](https://github.com/unmonoqueteclea/jira.el/issues/57).
+
 - **Does it work with Evil mode?**
   Not currently, as I don't use it. PRs welcome! See
   [#31](https://github.com/unmonoqueteclea/jira.el/issues/31).
