@@ -1,4 +1,18 @@
 # Changelog
+## 2.25.0 (2026-12-30)
+- `N` in the issues list, or `M-x jira-create-issue`, creates an issue: it asks for the
+  project, the issue type and the required fields, offers to add it to a sprint and to
+  write a description, and opens it (#60)
+- The detail view shows the time logged and a Worklogs section, `W` logs time from the
+  detail view too, and `:time-spent` adds a "Logged" column to the issues list (#81)
+- Custom fields can be shown in the issues list and, with `jira-detail-extra-fields`, in
+  the detail view (#16)
+- A status change asks for the fields its screen requires, and explains why Jira rejected
+  it instead of failing silently (#21)
+- Creating issues and subtasks works on Jira Cloud with API v2
+- With several subtask types, the chosen type is used, and subtasks of subtasks are refused
+- FAQ entry on SSL certificate errors (#57)
+
 ## 2.24.1 (2026-12-28)
 - Load the projects, filters and other startup data once instead of several times, which
   cut the requests sent when opening the issues list (#94)
